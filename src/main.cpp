@@ -84,7 +84,7 @@ int main() {
     SetConsoleOutputCP(CP_UTF8);
     setlocale(LC_ALL, ".UTF8");
 
-    fputs("kgg-dec v0.1 by LSR\n", stderr);
+    fprintf(stderr, "kgg-dec v" KGGDEC_PROJECT_VERSION " by LSR\n");
     fputs(
         "Usage: kgg-dec "
         "[--infra-dll infra.dll] "
