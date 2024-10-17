@@ -1,6 +1,7 @@
 #pragma once
 #include <windows.h>
 
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <mutex>
@@ -79,7 +80,7 @@ class KggTask {
         }
 
         size_t offset{0};
-        thread_local std::array<uint8_t, 1024 * 1024> temp_buffer{};
+        thread_local std::vector<uint8_t> temp_buffer(1024 * 1024, 0);
         auto buf_signed = std::span(reinterpret_cast<char*>(temp_buffer.data()), temp_buffer.size());
         auto buf_unsigned = std::span(temp_buffer);
 
