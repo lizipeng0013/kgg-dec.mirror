@@ -116,8 +116,8 @@ int main() {
     kgmPath = kgmPath / L"Kugou8" / L"KGMusicV3.db";
 
     int error{-1};
-    Infra::SQLite db{kgmPath};
-    if (!db.is_ok()) {
+    Infra::KugouDb db{L"infra.dll", kgmPath};
+    if (!db.IsOpen()) {
         fprintf(stderr, "[ERR ] db init error: is infra.dll ok?\n");
         return 1;
     }
@@ -126,6 +126,7 @@ int main() {
         fprintf(stderr, "[ERR ] dump ekey failed %d (%s)", error, sqlite_get_error(error));
         return 1;
     }
+    db.Close();
 
 #ifdef _DEBUG
     printf("ekey_db:\n");
