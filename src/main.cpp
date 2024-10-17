@@ -1,3 +1,8 @@
+#include "infra/infra.h"
+#include "infra/sqlite_error.h"
+#include "jobs.hpp"
+#include "qmc2/qmc2.h"
+
 // clang-format off
 #include <windows.h>
 #include <shlobj.h>
@@ -5,102 +10,41 @@
 #include <knownfolders.h>
 // clang-format on
 
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
-#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <span>
-
-#include "infra/infra.h"
-#include "infra/sqlite_error.h"
-#include "qmc2/qmc2.h"
+#include <utility>
 
 using Infra::kgm_ekey_db_t;
 
-constexpr std::array<uint8_t, 16> kMagicHeader{0x7C, 0xD5, 0x32, 0xEB, 0x86, 0x02, 0x7F, 0x4B,
-                                               0xA8, 0xAF, 0xA6, 0x8E, 0x0F, 0xFF, 0x99, 0x14};
+void WalkFileOrDir(KggTaskQueue& queue, const std::filesystem::path& input_path, bool scan_all_exts) {
+    std::queue<std::filesystem::path> file_queue;
+    file_queue.push(absolute(input_path));
 
-void DecryptKGG(const kgm_ekey_db_t& ekey_db, const std::filesystem::path& kgg_file) {
-    std::ifstream ifs_kgg(kgg_file, std::ios::binary);
-    char header[0x100]{};
-    ifs_kgg.read(header, sizeof(ifs_kgg));
-    if (std::equal(kMagicHeader.cbegin(), kMagicHeader.cend(), header)) {
-        fprintf(stderr, "[WARN] ! invalid kgg header, skip.\n");
-        return;
-    }
-    uint32_t offset_to_audio = *reinterpret_cast<uint32_t*>(&header[0x10]);
-    uint32_t encrypt_mode = *reinterpret_cast<uint32_t*>(&header[0x14]);
-    if (encrypt_mode != 5) {
-        fprintf(stderr, "[WARN] ! invalid enc_version (expect=0x05, got 0x%02x), skip.\n", encrypt_mode);
-        return;
-    }
-    uint32_t audio_hash_len = *reinterpret_cast<uint32_t*>(&header[0x44]);
-    if (audio_hash_len != 0x20) {
-        fprintf(stderr, "[WARN] ! audio hash length invalid (expect=0x20, got 0x%02x), skip.\n", audio_hash_len);
-        return;
-    }
-    std::string audio_hash(&header[0x48], &header[0x48 + audio_hash_len]);
-    std::string ekey{};
-    if (auto it = ekey_db.find(audio_hash); it != ekey_db.end()) {
-        ekey = it->second;
-    } else {
-        fprintf(stderr, "[WARN] ! ekey not found, skip.\n");
-        return;
-    }
+    while (!file_queue.empty()) {
+        auto target_path = std::move(file_queue.front());
+        file_queue.pop();
 
-    auto qmc2 = QMC2::Create(ekey);
-    if (!qmc2) {
-        fprintf(stderr, "[WARN] ! create qmc2 failed, skip.\n");
-        return;
-    }
+        if (is_regular_file(target_path)) {
+            if (!scan_all_exts && target_path.extension() != L".kgg") {
+                continue;
+            }
 
-    ifs_kgg.seekg(offset_to_audio, std::ios::beg);
-    std::vector<uint8_t> buffer(1024 * 1024);
-    ifs_kgg.read(reinterpret_cast<char*>(buffer.data()), 4);
-    auto n = static_cast<size_t>(ifs_kgg.gcount());
-    qmc2->Decrypt(std::span(buffer.begin(), n), 0);
-
-    auto decrypted_path = kgg_file;
-    auto magic = std::span(buffer.cbegin(), 4);
-    if (std::equal(magic.begin(), magic.end(), "fLaC")) {
-        decrypted_path.replace_filename(decrypted_path.stem().wstring() + L"_kgg-dec.flac");
-    } else if (std::equal(magic.begin(), magic.end(), "OggS")) {
-        decrypted_path.replace_filename(decrypted_path.stem().wstring() + L"_kgg-dec.ogg");
-    } else {
-        decrypted_path.replace_filename(decrypted_path.stem().wstring() + L"_kgg-dec.mp3");
-    }
-    if (exists(decrypted_path)) {
-        fprintf(stderr, "[WARN] ! output file '%s' exists, skip.\n", decrypted_path.filename().string().c_str());
-        return;
-    }
-
-    std::ofstream ofs_decrypted(decrypted_path, std::ios::binary);
-    ofs_decrypted.write(reinterpret_cast<char*>(buffer.data()), n);
-    size_t offset{n};
-    while (!ifs_kgg.eof()) {
-        ifs_kgg.read(reinterpret_cast<char*>(buffer.data()), buffer.size());
-        n = static_cast<size_t>(ifs_kgg.gcount());
-        qmc2->Decrypt(std::span(buffer.begin(), n), offset);
-        ofs_decrypted.write(reinterpret_cast<char*>(buffer.data()), n);
-        offset += n;
-    }
-    qmc2.reset();
-
-    auto kgg_fname = kgg_file.filename();
-    auto decrypted_fname = decrypted_path.filename();
-    fwprintf(stderr, L"[INFO] * OK! %s --> %s\n", kgg_fname.c_str(), decrypted_fname.c_str());
-}
-
-void WalkFileOrDir(const kgm_ekey_db_t& ekey_db, const std::filesystem::path& input_path) {
-    if (is_directory(input_path)) {
-        for (auto const& dir_entry : std::filesystem::directory_iterator{input_path}) {
-            DecryptKGG(ekey_db, dir_entry.path());
+            queue.Push(std::make_unique<KggTask>(target_path, target_path.parent_path()));
+            continue;
         }
-    } else if (is_regular_file(input_path)) {
-        DecryptKGG(ekey_db, input_path);
-    } else {
-        fwprintf(stderr, L"[WARN] invalid path: %s\n", input_path.c_str());
+
+        if (is_directory(target_path)) {
+            for (auto const& dir_entry : std::filesystem::directory_iterator{target_path}) {
+                file_queue.push(dir_entry.path());
+            }
+            continue;
+        }
+
+        fwprintf(stderr, L"[WARN] invalid path: %s\n", target_path.c_str());
     }
 }
 
@@ -144,6 +88,7 @@ int main() {
     fputs(
         "Usage: kgg-dec "
         "[--infra-dll infra.dll] "
+        "[--scan-all-file-ext 0] "
         "[--db /path/to/KGMusicV3.db] "
         "[--] [kgg-dir... = '.']\n\n",
         stderr);
@@ -162,6 +107,11 @@ int main() {
     if (!exists(infra_dll_path)) {
         fputs("[ERR ] infra.dll not found\n", stderr);
         return 1;
+    }
+
+    bool scan_all_exts{false};
+    if (auto it = named_args.find(L"scan-all-file-ext"); it != named_args.end()) {
+        scan_all_exts = it->second == L"1";
     }
 
     if (auto it = named_args.find(L"db"); it != named_args.end()) {
@@ -190,16 +140,29 @@ int main() {
     }
     db.Close();
 
-#ifdef _DEBUG
-    printf("ekey_db:\n");
+#ifndef NDEBUG
+    fprintf(stderr, "ekey_db:\n");
     for (auto& [a, b] : ekey_db) {
-        printf("%s --> %s\n", a.c_str(), b.c_str());
+        fprintf(stderr, "%s --> %s\n", a.c_str(), b.c_str());
     }
 #endif
 
-    for (auto& positional_arg : positional_args) {
-        WalkFileOrDir(ekey_db, positional_arg);
+    KggTaskQueue queue(ekey_db);
+    auto thread_count =
+#ifndef NDEBUG
+        1;
+#else
+        std::max(static_cast<int>(std::thread::hardware_concurrency()) - 2, 2);
+#endif
+
+    for (int i = 0; i < thread_count; i++) {
+        queue.AddWorkerThread();
     }
+
+    for (auto& positional_arg : positional_args) {
+        WalkFileOrDir(queue, positional_arg, scan_all_exts);
+    }
+    queue.Join();
 
     return 0;
 }

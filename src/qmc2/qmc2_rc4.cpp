@@ -14,7 +14,7 @@ inline double hash(const uint8_t* key, size_t len) {
         }
 
         // Overflow check.
-        uint32_t next_hash = hash * (uint32_t)(*key);
+        uint32_t next_hash = hash * static_cast<uint32_t>(*key);
         if (next_hash <= hash) {
             break;
         }
@@ -47,7 +47,7 @@ class RC4 {
 
         for (auto& it : buffer) {
             i = (i + 1) % n;
-            j = (j + (size_t)s[i]) % n;
+            j = (j + s[i]) % n;
             std::swap(s[i], s[j]);
 
             const size_t final_idx = (s[i] + s[j]) % n;
@@ -70,8 +70,8 @@ inline size_t get_segment_key(double key_hash, size_t segment_id, uint8_t seed) 
         return 0;
     }
 
-    double result = key_hash / (double)(seed * (segment_id + 1)) * 100.0;
-    return (size_t)result;
+    const double result = key_hash / static_cast<double>(seed * (segment_id + 1)) * 100.0;
+    return static_cast<size_t>(result);
 }
 
 QMC2_RC4::QMC2_RC4(std::span<uint8_t> key) {
@@ -82,7 +82,7 @@ QMC2_RC4::QMC2_RC4(std::span<uint8_t> key) {
     rc4.Derive(std::span<uint8_t>(key_stream_));
 }
 
-void QMC2_RC4::Decrypt(std::span<uint8_t> data, size_t offset) {
+void QMC2_RC4::Decrypt(std::span<uint8_t> data, size_t offset) const {
     if (offset < kFirstSegmentSize) {
         const auto n = DecryptFirstSegment(data, offset);
         offset += n;
@@ -96,7 +96,7 @@ void QMC2_RC4::Decrypt(std::span<uint8_t> data, size_t offset) {
     }
 }
 
-size_t QMC2_RC4::DecryptFirstSegment(std::span<uint8_t> data, size_t offset) {
+size_t QMC2_RC4::DecryptFirstSegment(std::span<uint8_t> data, size_t offset) const {
     const uint8_t* key = key_.data();
     const size_t n = this->key_.size();
 
@@ -109,7 +109,7 @@ size_t QMC2_RC4::DecryptFirstSegment(std::span<uint8_t> data, size_t offset) {
     return process_len;
 }
 
-size_t QMC2_RC4::DecryptOtherSegment(std::span<uint8_t> data, size_t offset) {
+size_t QMC2_RC4::DecryptOtherSegment(std::span<uint8_t> data, size_t offset) const {
     const size_t n = this->key_.size();
 
     size_t segment_idx = offset / kOtherSegmentSize;

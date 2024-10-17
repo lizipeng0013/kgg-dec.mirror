@@ -13,7 +13,7 @@ QMC2_MAP::QMC2_MAP(std::span<uint8_t> key) {
     }
 }
 
-void QMC2_MAP::Decrypt(std::span<uint8_t> data, size_t offset) {
+void QMC2_MAP::Decrypt(std::span<uint8_t> data, size_t offset) const {
     for (auto& it : data) {
         size_t idx = (offset <= kMapOffsetBoundary) ? offset : (offset % kMapOffsetBoundary);
         it ^= key_[idx % key_.size()];
