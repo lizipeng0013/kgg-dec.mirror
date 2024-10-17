@@ -12,6 +12,14 @@
 1. 将 `kgg-dec.exe` 与 `infra.dll` 拷贝到 KGG 所在目录。
 2. 双击 `kgg-dec.exe`，开始解密当前目录。
 
+其它参数：
+
+* `[--infra-dll </path/to/infra.dll>]`: 指定 `infra.dll` 的路径，默认为 `infra.dll`。
+* `[--scan-all-file-ext <0|1>]`: 是否扫描所有文件后缀名，默认为 `0` 只扫描 `kgg` 文件。
+* `[--db </path/to/KGMusicV3.db>]`: 指定 `KGMusicV3.db` 的路径，默认为 `%AppData%/Kugou8/KGMusicV3.db`。
+
+指定完参数后可以指定任意数量的文件或目录。
+
 错误排查：
 
 1. 需要至少播放一次 KGG 文件，并确保酷狗能正常播放。
