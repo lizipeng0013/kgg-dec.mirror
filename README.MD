@@ -23,8 +23,10 @@ copy /y README.MD .\\build\\vs2022\\
 
 ### CLI Options
 
-* `[--infra-dll </path/to/infra.dll>]`: Specify the path to `infra.dll`, defaults to `infra.dll`.
-* `[--scan-all-file-ext <0|1>]`: Whether to scan all file extensions, defaults to `0` to scan only `kgg` files.
-* `[--db </path/to/KGMusicV3.db>]`: Specify the path to `KGMusicV3.db`, defaults to `%AppData%/Kugou8/KGMusicV3.db`.
+* `--infra-dll` (Optional): Specify the path to `infra.dll`. Defaults to `infra.dll`.
+* `--scan-all-file-ext` (Optional, `0` or `1`): Whether to scan all file extensions. Defaults to `0` to scan only `kgg`
+  files.
+* `--db`: Specify the path to `KGMusicV3.db`, defaults to `%AppData%/Kugou8/KGMusicV3.db`.
+* `--suffix`: Specify the suffix of the output file, defaults to `_kgg-dec`.
 
 After specifying the parameters, you can specify any number of files or directories.
