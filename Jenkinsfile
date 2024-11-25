@@ -23,6 +23,7 @@ pipeline {
           cmake --build --preset vs-release --config Release
           copy /y README.MD .\\build\\vs2022\\Release\\
           copy /y Usage*.txt .\\build\\vs2022\\Release\\
+          copy /y LICENSE .\\build\\vs2022\\Release\\
         '''
       }
     }
