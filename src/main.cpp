@@ -103,7 +103,7 @@ int main() {
     }
 #endif
 
-    KggTaskQueue queue(ekey_db);
+    KggTaskQueue queue(ekey_db, file_suffix);
     auto thread_count =
 #ifndef NDEBUG
         1;
