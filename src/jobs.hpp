@@ -27,7 +27,7 @@ class KggTask {
     void info(const wchar_t* msg) const { fwprintf(stderr, L"[INFO] %s (%s)\n", msg, kgg_path_.filename().c_str()); }
     void info(const std::wstring& msg) const { info(msg.c_str()); }
 
-    void Execute(const Infra::kgm_ekey_db_t& ekey_db) {
+    void Execute(const Infra::kgm_ekey_db_t& ekey_db) const {
         constexpr static std::array<uint8_t, 16> kMagicHeader{0x7C, 0xD5, 0x32, 0xEB, 0x86, 0x02, 0x7F, 0x4B,
                                                               0xA8, 0xAF, 0xA6, 0x8E, 0x0F, 0xFF, 0x99, 0x14};
 
@@ -38,8 +38,8 @@ class KggTask {
             warning(L"invalid kgg header");
             return;
         }
-        uint32_t offset_to_audio = *reinterpret_cast<uint32_t*>(&header[0x10]);
-        uint32_t encrypt_mode = *reinterpret_cast<uint32_t*>(&header[0x14]);
+        const uint32_t offset_to_audio = *reinterpret_cast<uint32_t*>(&header[0x10]);
+        const uint32_t encrypt_mode = *reinterpret_cast<uint32_t*>(&header[0x14]);
         if (encrypt_mode != 5) {
             warning(std::format(L"unsupported enc_version (expect=0x05, got 0x{:02x})", encrypt_mode));
             return;
@@ -104,7 +104,7 @@ class KggTask {
     std::filesystem::path kgg_path_;
     std::filesystem::path out_dir_;
 
-    static const wchar_t* DetectRealExt(std::string_view magic) {
+    static const wchar_t* DetectRealExt(const std::string_view magic) {
         if (magic == "fLaC") {
             return L"flac";
         }

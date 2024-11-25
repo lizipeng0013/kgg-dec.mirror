@@ -14,6 +14,7 @@ add_executable(kgg-dec
         src/qmc2/qmc2_factory.cpp
         src/qmc2/qmc2_map.cpp
         src/qmc2/qmc2_rc4.cpp
+        src/utils/cli.cpp
 )
 
 target_include_directories(kgg-dec
