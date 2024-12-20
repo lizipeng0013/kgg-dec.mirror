@@ -3,9 +3,11 @@ cmake_minimum_required(VERSION 3.10)
 project(kgg-dec VERSION 0.6.0 LANGUAGES CXX)
 
 option(USE_WIN_SQLITE3 "Use Windows SQLite3 (MSVC Only)" ${MSVC})
+option(USE_WIN_CRYPTO "Use Windows Crypto API" ${WIN32})
 
 add_subdirectory(third-party/aes)
 add_subdirectory(third-party/md5)
+
 include(cmake/FindWinSQLite3.cmake)
 if (NOT WinSQLite3_Found)
     message("including sqlite3 to the build")
@@ -42,3 +44,7 @@ else ()
 endif ()
 target_compile_definitions(kgg-dec PRIVATE NOMINMAX)
 target_compile_definitions(kgg-dec PRIVATE KGGDEC_PROJECT_VERSION="${PROJECT_VERSION}")
+
+if (USE_WIN_CRYPTO)
+    target_compile_definitions(kgg-dec PRIVATE USE_WIN_CRYPTO=1)
+endif ()
