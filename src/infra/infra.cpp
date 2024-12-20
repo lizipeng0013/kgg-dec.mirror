@@ -1,137 +1,168 @@
 #include "infra.h"
-#include "sqlite_error.h"
-#include "sqlite_fn.h"
 
-#include <windows.h>
+#include <aes.h>
+#include <endian_helper.h>
+#include <md5.h>
+#include <sqlite3.h>
+#include <fstream>
 
 namespace Infra {
 
-SqliteDB::SqliteDB(const std::filesystem::path& infra_dll_path) {
-    ok_ = InitInfraDll(infra_dll_path);
+constexpr size_t kPageSize = 0x400;
+
+inline bool is_valid_page_1_header(const uint8_t* page1) {
+    const auto o10 = Endian::le_read<uint32_t>(&page1[0x10]);
+    const auto o14 = Endian::le_read<uint32_t>(&page1[0x14]);
+    const uint32_t v6 = (o10 & 0xff) << 8 | (o10 & 0xff00) << 16;
+    return o14 == 0x20204000 && (v6 - 0x200) <= 0xFE00 && ((v6 - 1) & v6) == 0;
 }
 
-bool SqliteDB::Open(const std::filesystem::path& db_path, std::string_view key) {
-    if (infra_ == nullptr) {
-        return false;
+void derive_page_key(uint8_t* aes_key, uint8_t* aes_iv, const uint8_t* p_master_key, const uint32_t page_no) {
+    uint8_t buffer[0x18];
+
+    // Setup buffer
+    memcpy(buffer, p_master_key, 0x10);
+    Endian::le_write(&buffer[0x10], page_no);
+    Endian::le_write(&buffer[0x14], 0x546C4173);
+
+    // Derive Key
+    md5(aes_key, buffer, 24);
+
+    // Derive IV
+    for (uint32_t ebx{page_no + 1}, i = 0; i < 16; i += 4) {
+        uint32_t eax = 0x7FFFFF07 * (ebx / 0xce26);
+        uint32_t ecx = 0x9EF4 * ebx - eax;
+        if (ecx & 0x8000'0000) {
+            ecx += 0x7FFF'FF07;
+        }
+        ebx = ecx;
+        Endian::le_write(&buffer[i], ebx);
+    }
+    md5(aes_iv, buffer, 16);
+
+    // Cleanup
+    memset(buffer, 0xCC, sizeof(buffer));
+}
+
+static const uint8_t kDefaultMasterKey[0x10] = {
+    0x1d, 0x61, 0x31, 0x45, 0xb2, 0x47, 0xbf, 0x7f,  //
+    0x3d, 0x18, 0x96, 0x72, 0x14, 0x4f, 0xe4, 0xbf,  //
+};
+
+static constexpr uint8_t kSQLiteDatabaseHeader[0x10] = {'S', 'Q', 'L', 'i', 't', 'e', ' ', 'f',
+                                                        'o', 'r', 'm', 'a', 't', ' ', '3', 0};
+
+int load_db(std::vector<uint8_t>& db_data, const std::filesystem::path& db_path) {
+    using namespace AES;
+    db_data.clear();
+
+    std::ifstream ifs_db(db_path, std::ios::binary);
+    if (!ifs_db.is_open()) {
+        return SQLITE_CANTOPEN;
     }
 
-    auto db_path_u8 = db_path.generic_u8string();
-    int rc = sqlite3_open_v2_(reinterpret_cast<const char*>(db_path_u8.c_str()), &db_, SQLITE_OPEN_READONLY, nullptr);
-    if (rc != SQLITE_OK) {
-        return false;
+    ifs_db.seekg(0, std::ios::end);
+    const auto db_size = static_cast<size_t>(ifs_db.tellg());
+    const auto last_page = db_size / kPageSize;
+    if (db_size % kPageSize != 0) {
+        return SQLITE_CORRUPT;
     }
+    ifs_db.seekg(0, std::ios::beg);
 
-    if (!key.empty()) {
-        rc = sqlite3_key_(db_, key.data(), static_cast<int>(key.size()));
-        if (rc != SQLITE_OK) {
-            sqlite3_close_v2_(db_);
-            db_ = nullptr;
-            return false;
+    db_data.resize(db_size);
+    auto p_page = db_data.data();
+
+    AES_ctx ctx_aes{};
+    for (size_t page_no = 1; page_no <= last_page; page_no++, p_page += kPageSize) {
+        ifs_db.read(reinterpret_cast<char*>(p_page), kPageSize);
+        if (!ifs_db) [[unlikely]] {
+            return SQLITE_IOERR;
+        }
+
+        {
+            uint8_t aes_key[16];
+            uint8_t aes_iv[16];
+            derive_page_key(aes_key, aes_iv, kDefaultMasterKey, static_cast<uint32_t>(page_no));
+            AES_init_ctx_iv(&ctx_aes, aes_key, aes_iv);
+        }
+
+        if (page_no == 1) [[unlikely]] {
+            if (memcmp(p_page, kSQLiteDatabaseHeader, 0x10) == 0) {
+                ifs_db.read(reinterpret_cast<char*>(p_page + kPageSize),
+                            static_cast<std::streamsize>(db_size - kPageSize));
+                return SQLITE_OK;  // no encryption
+            }
+
+            if (!is_valid_page_1_header(p_page)) [[unlikely]] {
+                db_data.clear();
+                return SQLITE_CORRUPT;  // header validation failed
+            }
+            uint8_t backup[0x08];  // backup magic numbers
+            memcpy(&backup, &p_page[0x10], 0x08);
+            memcpy(&p_page[0x10], &p_page[0x08], 0x08);
+            AES_CBC_decrypt_buffer(&ctx_aes, p_page + 0x10, kPageSize - 0x10);
+            if (memcmp(backup, &p_page[0x10], 0x08) != 0) {
+                db_data.clear();
+                return SQLITE_CORRUPT;  // header validation failed
+            }
+            memcpy(p_page, kSQLiteDatabaseHeader, 0x10);
+        } else {
+            AES_CBC_decrypt_buffer(&ctx_aes, p_page, kPageSize);
         }
     }
 
-    return true;
+    return SQLITE_OK;
 }
 
-void SqliteDB::Close() {
-    if (db_) {
-        sqlite3_close_v2_(db_);
-        db_ = nullptr;
-    }
-}
-void SqliteDB::FreeInfraDll() {
-    if (infra_ != nullptr) {
-        FreeLibrary(reinterpret_cast<HMODULE>(infra_));
-        infra_ = nullptr;
-    }
+int dump_ekey(kgm_ekey_db_t& result, const std::filesystem::path& db_path) {
+    result.clear();
 
-    sqlite3_open_v2_ = nullptr;
-    sqlite3_key_ = nullptr;
-    sqlite3_prepare_v2_ = nullptr;
-    sqlite3_step_ = nullptr;
-    sqlite3_column_text_ = nullptr;
-    sqlite3_close_v2_ = nullptr;
-    sqlite3_finalize_ = nullptr;
-}
-
-bool SqliteDB::InitInfraDll(const std::filesystem::path& infra_dll_path) {
-    auto path_unicode = infra_dll_path.wstring();
-    HMODULE hMod = LoadLibraryW(path_unicode.c_str());
-    infra_ = hMod;
-    if (hMod == nullptr) {
-        return false;
-    }
-
-    sqlite3_open_v2_ = reinterpret_cast<sqlite3_open_v2_t>(GetProcAddress(hMod, "sqlite3_open_v2"));
-    sqlite3_key_ = reinterpret_cast<sqlite3_key_t>(GetProcAddress(hMod, "sqlite3_key"));
-    sqlite3_prepare_v2_ = reinterpret_cast<sqlite3_prepare_v2_t>(GetProcAddress(hMod, "sqlite3_prepare_v2"));
-    sqlite3_step_ = reinterpret_cast<sqlite3_step_t>(GetProcAddress(hMod, "sqlite3_step"));
-    sqlite3_column_text_ = reinterpret_cast<sqlite3_column_text_t>(GetProcAddress(hMod, "sqlite3_column_text"));
-    sqlite3_close_v2_ = reinterpret_cast<sqlite3_close_v2_t>(GetProcAddress(hMod, "sqlite3_close_v2"));
-    sqlite3_finalize_ = reinterpret_cast<sqlite3_finalize_t>(GetProcAddress(hMod, "sqlite3_finalize"));
-
-    if (!sqlite3_open_v2_ || !sqlite3_key_ || !sqlite3_prepare_v2_ || !sqlite3_step_ || !sqlite3_column_text_ ||
-        !sqlite3_close_v2_ || !sqlite3_finalize_) {
-        infra_ = nullptr;
-        return false;
-    }
-
-    return true;
-}
-
-KugouDb::KugouDb(const std::filesystem::path& infra_dll_path, const std::filesystem::path& db_path)
-    : SqliteDB(infra_dll_path) {
-    int rc{-1};
-    if (!IsInfraOk()) {
-        return;
-    }
-
-    Open(db_path);
-}
-
-kgm_ekey_db_t KugouDb::dump_ekey(int& error) {
-    if (!IsOpen()) {
-        error = SQLITE_ERROR;
-        return {};
-    }
-
-    int rc{-1};
-    sqlite3_stmt* stmt{nullptr};
-
-    rc = sqlite3_prepare_v2_(db_,
-                             "select EncryptionKeyId, EncryptionKey from ShareFileItems"
-                             " where EncryptionKey != ''",
-                             -1, &stmt, nullptr);
+    std::vector<uint8_t> db_data;
+    int rc = load_db(db_data, db_path);
     if (rc != SQLITE_OK) {
-        error = rc;
-        return {};
+        return rc;
     }
 
-    kgm_ekey_db_t result{};
-    while ((rc = sqlite3_step_(stmt)) == SQLITE_ROW) {
-        const auto* ekey_id = reinterpret_cast<const char*>(sqlite3_column_text_(stmt, 0));
-        const auto* ekey = reinterpret_cast<const char*>(sqlite3_column_text_(stmt, 1));
+    // Open an in-memory database
+    sqlite3* db = nullptr;
+    rc = sqlite3_open(":memory:", &db);
+    if (rc != SQLITE_OK) {
+        return rc;
+    }
+
+    const auto p_db_bytes = db_data.data();
+    const auto len = static_cast<sqlite3_int64>(db_data.size());
+    rc = sqlite3_deserialize(db, "main", p_db_bytes, len, len, SQLITE_DESERIALIZE_READONLY);
+    if (rc != SQLITE_OK) {
+        sqlite3_close(db);
+        return rc;
+    }
+
+    sqlite3_stmt* stmt{nullptr};
+    rc = sqlite3_prepare_v2(db,
+                            "select EncryptionKeyId, EncryptionKey from ShareFileItems"
+                            " where EncryptionKey != ''",
+                            -1, &stmt, nullptr);
+
+    if (rc != SQLITE_OK) {
+        sqlite3_close(db);
+        return rc;
+    }
+
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        const auto* ekey_id = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 0));
+        const auto* ekey = reinterpret_cast<const char*>(sqlite3_column_text(stmt, 1));
         result[ekey_id] = ekey;
     }
 
     if (rc != SQLITE_DONE) {
-        error = rc;
+        sqlite3_close(db);
+        return rc;
     }
 
-    sqlite3_finalize_(stmt);
-    error = 0;
-    return result;
-}
+    sqlite3_finalize(stmt);
 
-KugouDb::~KugouDb() {
-    if (db_ != nullptr) {
-        sqlite3_close_v2_(db_);
-        db_ = nullptr;
-    }
-}
-
-bool KugouDb::Open(const std::filesystem::path& db_path) {
-    return SqliteDB::Open(db_path, {"7777B48756BA491BB4CEE771A3E2727E"});
+    return sqlite3_close(db);
 }
 
 }  // namespace Infra

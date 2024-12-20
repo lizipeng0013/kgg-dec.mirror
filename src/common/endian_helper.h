@@ -2,6 +2,7 @@
 
 #include <bit>
 #include <cstdint>
+#include <type_traits>
 
 #if defined(_MSC_VER)
 #define bswap_u16 _byteswap_ushort
@@ -15,35 +16,87 @@
 
 namespace Endian {
 
-inline uint64_t be_u64_read(const uint8_t* p) {
+template <typename T>
+T be_read(const uint8_t* p)
+    requires(std::is_integral_v<T>)
+{
+    // ReSharper disable once CppDFAUnreachableCode
     if constexpr (std::endian::native == std::endian::big) {
-        return *reinterpret_cast<const uint64_t*>(p);
+        return *reinterpret_cast<const T*>(p);
+    } else if constexpr (sizeof(T) == 2) {
+        return bswap_u16(*reinterpret_cast<const T*>(p));
+    } else if constexpr (sizeof(T) == 4) {
+        return bswap_u32(*reinterpret_cast<const T*>(p));
+    } else if constexpr (sizeof(T) == 8) {
+        return bswap_u64(*reinterpret_cast<const T*>(p));
     } else {
-        return bswap_u64(*reinterpret_cast<const uint64_t*>(p));
+        T result{};
+        for (size_t i = 0; i < sizeof(T); i++) {
+            reinterpret_cast<uint8_t*>(&result)[i] = p[sizeof(T) - i - 1];
+        }
+        return result;
     }
 }
 
-inline void be_u64_write(uint8_t* p, uint64_t value) {
+template <typename T>
+void be_write(uint8_t* p, const T value)
+    requires(std::is_integral_v<T>)
+{
+    // ReSharper disable once CppDFAUnreachableCode
     if constexpr (std::endian::native == std::endian::big) {
-        *reinterpret_cast<uint64_t*>(p) = value;
+        *reinterpret_cast<T*>(p) = value;
+    } else if constexpr (sizeof(T) == 2) {
+        *reinterpret_cast<T*>(p) = bswap_u16(value);
+    } else if constexpr (sizeof(T) == 4) {
+        *reinterpret_cast<T*>(p) = bswap_u32(value);
+    } else if constexpr (sizeof(T) == 8) {
+        *reinterpret_cast<T*>(p) = bswap_u64(value);
     } else {
-        *reinterpret_cast<uint64_t*>(p) = bswap_u64(value);
+        for (size_t i = 0; i < sizeof(T); i++) {
+            p[sizeof(T) - i - 1] = reinterpret_cast<const uint8_t*>(&value)[i];
+        }
     }
 }
 
-inline uint32_t be_u32_read(const uint8_t* p) {
-    if constexpr (std::endian::native == std::endian::big) {
-        return *reinterpret_cast<const uint32_t*>(p);
+template <typename T>
+T le_read(const uint8_t* p)
+    requires(std::is_integral_v<T>)
+{
+    // ReSharper disable once CppDFAUnreachableCode
+    if constexpr (std::endian::native == std::endian::little) {
+        return *reinterpret_cast<const T*>(p);
+    } else if constexpr (sizeof(T) == 2) {
+        return bswap_u16(*reinterpret_cast<const T*>(p));
+    } else if constexpr (sizeof(T) == 4) {
+        return bswap_u32(*reinterpret_cast<const T*>(p));
+    } else if constexpr (sizeof(T) == 8) {
+        return bswap_u64(*reinterpret_cast<const T*>(p));
     } else {
-        return bswap_u32(*reinterpret_cast<const uint32_t*>(p));
+        T result{};
+        for (size_t i = 0; i < sizeof(T); i++) {
+            reinterpret_cast<uint8_t*>(&result)[i] = p[i];
+        }
+        return result;
     }
 }
 
-inline void be_u32_write(uint8_t* p, uint32_t value) {
-    if constexpr (std::endian::native == std::endian::big) {
-        *reinterpret_cast<uint32_t*>(p) = value;
+template <typename T>
+void le_write(uint8_t* p, const T value)
+    requires(std::is_integral_v<T>)
+{
+    // ReSharper disable once CppDFAUnreachableCode
+    if constexpr (std::endian::native == std::endian::little) {
+        *reinterpret_cast<T*>(p) = value;
+    } else if constexpr (sizeof(T) == 2) {
+        *reinterpret_cast<T*>(p) = bswap_u16(value);
+    } else if constexpr (sizeof(T) == 4) {
+        *reinterpret_cast<T*>(p) = bswap_u32(value);
+    } else if constexpr (sizeof(T) == 8) {
+        *reinterpret_cast<T*>(p) = bswap_u64(value);
     } else {
-        *reinterpret_cast<uint32_t*>(p) = bswap_u32(value);
+        for (size_t i = 0; i < sizeof(T); i++) {
+            p[i] = reinterpret_cast<const uint8_t*>(&value)[i];
+        }
     }
 }
 

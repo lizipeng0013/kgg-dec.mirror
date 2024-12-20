@@ -15,12 +15,12 @@ inline void decrypt_round(uint8_t* p_plain,
                           uint64_t* iv1,
                           uint64_t* iv2,
                           const uint32_t* key) {
-    uint64_t iv1_next = Endian::be_u64_read(p_cipher);
+    uint64_t iv1_next = Endian::be_read<uint64_t>(p_cipher);
     uint64_t iv2_next = tc_tea_ecb_decrypt(iv1_next ^ *iv2, key);
     uint64_t plain = iv2_next ^ *iv1;
     *iv1 = iv1_next;
     *iv2 = iv2_next;
-    Endian::be_u64_write(p_plain, plain);
+    Endian::be_write(p_plain, plain);
 }
 
 std::vector<uint8_t> tc_tea_cbc_decrypt(std::span<uint8_t> cipher, const uint32_t* key) {
@@ -62,7 +62,7 @@ std::vector<uint8_t> tc_tea_cbc_decrypt(std::span<uint8_t> cipher, const uint32_
         p_output[0] = header[kTeaBlockSize];
     }
     // Validate zero padding
-    auto verify = Endian::be_u64_read(header + kTeaBlockSize) << 8;
+    auto verify = Endian::be_read<uint64_t>(header + kTeaBlockSize) << 8;
     if (verify != 0) {
         result.resize(0);
     }

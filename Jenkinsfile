@@ -27,6 +27,14 @@ pipeline {
       }
     }
 
+    stage('Prepare') {
+      steps {
+        dir('third-party/sqlite3') {
+          sh './fetch_sqlite3.sh'
+        }
+      }
+    }
+
     stage('Build') {
       steps {
         bat '''

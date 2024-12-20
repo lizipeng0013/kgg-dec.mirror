@@ -1,5 +1,5 @@
+#include <sqlite3.h>
 #include "infra/infra.h"
-#include "infra/sqlite_error.h"
 #include "jobs.hpp"
 #include "utils/cli.h"
 
@@ -41,7 +41,6 @@ void print_license() {
 void print_usage() {
     fputs(
         "Usage: kgg-dec "
-        "[--infra-dll infra.dll] "
         "[--scan-all-file-ext 0] "
         "[--db /path/to/KGMusicV3.db] "
         "[--suffix _kgg-dec] "
@@ -64,15 +63,10 @@ int main() {
 
     bool scan_all_exts = cli_args.get_scan_all_file_ext();
 
-    auto infra_dll_path = cli_args.get_infra_dll();
     auto kgm_db_path = cli_args.get_db_path();
     auto file_suffix = cli_args.get_file_suffix();
     {
         bool cli_arg_error{false};
-        if (!exists(infra_dll_path)) {
-            fputs("[ERR ] infra.dll not found\n", stderr);
-            cli_arg_error = true;
-        }
 
         if (!exists(kgm_db_path)) {
             fputs("[ERR ] KGMusicV3.db not found\n", stderr);
@@ -83,18 +77,11 @@ int main() {
         }
     }
 
-    int error{-1};
-    Infra::KugouDb db{infra_dll_path, kgm_db_path};
-    if (!db.IsOpen()) {
-        fprintf(stderr, "[ERR ] db init error: is infra.dll ok?\n");
+    kgm_ekey_db_t ekey_db;
+    if (const auto rc = Infra::dump_ekey(ekey_db, kgm_db_path); rc != 0) {
+        fprintf(stderr, "[ERR ] dump ekey failed %d (%s)", rc, sqlite3_errstr(rc));
         return 1;
     }
-    auto ekey_db = db.dump_ekey(error);
-    if (error != 0) {
-        fprintf(stderr, "[ERR ] dump ekey failed %d (%s)", error, sqlite_get_error(error));
-        return 1;
-    }
-    db.Close();
 
 #ifndef NDEBUG
     fprintf(stderr, "ekey_db:\n");

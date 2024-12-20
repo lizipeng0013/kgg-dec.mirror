@@ -47,11 +47,6 @@ void CliParser::parse_from_cli() {
     named_args_ = named_args;
 }
 
-std::filesystem::path CliParser::get_infra_dll() const {
-    std::filesystem::path infra_dll_path{get_with_default(L"infra-dll", L"infra.dll")};
-    return absolute(infra_dll_path);
-}
-
 std::filesystem::path CliParser::get_db_path() const {
     std::filesystem::path kugou_db{};
     if (const auto& it = named_args_.find(L"db"); it != named_args_.end()) {
