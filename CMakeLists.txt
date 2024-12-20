@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.10)
 
-project(kgg-dec VERSION 0.5.1 LANGUAGES CXX)
+project(kgg-dec VERSION 0.6.0 LANGUAGES CXX)
 
 add_subdirectory(third-party/aes)
 add_subdirectory(third-party/md5)
