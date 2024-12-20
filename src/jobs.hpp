@@ -1,31 +1,35 @@
 #pragma once
-#include <windows.h>
+#include "qmc2/qmc2.h"
 
+#include <windows.h>
 #include <array>
+#include <condition_variable>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <mutex>
 #include <queue>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <utility>
 #include <vector>
-
-#include "qmc2/qmc2.h"
 
 class KggTask {
    public:
     explicit KggTask(std::filesystem::path kgg_path, std::filesystem::path out_dir)
         : kgg_path_(std::move(kgg_path)), out_dir_(std::move(out_dir)) {}
 
-    void warning(const wchar_t* msg) const { fwprintf(stderr, L"[WARN] %s (%s)\n", msg, kgg_path_.filename().c_str()); }
-    void warning(const std::wstring& msg) const { warning(msg.c_str()); }
-
-    void error(const wchar_t* msg) const { fwprintf(stderr, L"[ERR ] %s (%s)\n", msg, kgg_path_.filename().c_str()); }
-    void error(const std::wstring& msg) const { error(msg.c_str()); }
-
-    void info(const wchar_t* msg) const { fwprintf(stderr, L"[INFO] %s (%s)\n", msg, kgg_path_.filename().c_str()); }
-    void info(const std::wstring& msg) const { info(msg.c_str()); }
+    static void log(const std::wstring& msg) { fputws(msg.c_str(), stderr); }
+    void warning(const std::wstring& msg) const {
+        log(std::format(L"[WARN] {} ({})\n", msg, kgg_path_.filename().wstring()));
+    }
+    void error(const std::wstring& msg) const {
+        log(std::format(L"[ERR ] {} ({})\n", msg, kgg_path_.filename().wstring()));
+    }
+    void info(const std::wstring& msg) const {
+        log(std::format(L"[INFO] {} ({})\n", msg, kgg_path_.filename().wstring()));
+    }
 
     void Execute(const Infra::kgm_ekey_db_t& ekey_db, const std::wstring_view suffix) const {
         constexpr static std::array<uint8_t, 16> kMagicHeader{0x7C, 0xD5, 0x32, 0xEB, 0x86, 0x02, 0x7F, 0x4B,
