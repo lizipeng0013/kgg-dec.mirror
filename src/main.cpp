@@ -1,4 +1,5 @@
-#include <sqlite3.h>
+#include <sqlite3_wrapper.h>
+
 #include "infra/infra.h"
 #include "jobs.hpp"
 #include "utils/cli.h"
