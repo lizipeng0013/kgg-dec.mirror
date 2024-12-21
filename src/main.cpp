@@ -1,7 +1,11 @@
 #include <sqlite3_wrapper.h>
 
+#include <filesystem>
+#include <queue>
+
 #include "infra/infra.h"
 #include "jobs.hpp"
+#include "str_helper.h"
 #include "utils/cli.h"
 
 using Infra::kgm_ekey_db_t;
@@ -30,7 +34,7 @@ void WalkFileOrDir(KggTaskQueue& queue, const std::filesystem::path& input_path,
             continue;
         }
 
-        fputws(std::format(L"[WARN] invalid path: {}\n", target_path.wstring()).c_str(), stderr);
+        lsr_eprintf("[WARN] invalid path: %s\n", target_path.c_str());
     }
 }
 
@@ -56,11 +60,11 @@ void print_banner() {
     print_usage();
 }
 
-int main() {
+int main(int argc, char** argv) {
     CliParser cli_args;
     print_banner();
 
-    cli_args.parse_from_cli();
+    cli_args.parse_from_cli(argc, argv);
 
     bool scan_all_exts = cli_args.get_scan_all_file_ext();
 
@@ -105,7 +109,7 @@ int main() {
 
     auto input_files = cli_args.get_input_files();
     if (input_files.empty()) {
-        input_files.emplace_back(L".");
+        input_files.emplace_back(LSR_STR("."));
     }
     for (auto& positional_arg : input_files) {
         WalkFileOrDir(queue, positional_arg, scan_all_exts);

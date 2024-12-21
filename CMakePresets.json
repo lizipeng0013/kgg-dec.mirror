@@ -9,7 +9,7 @@
     {
       "name": "default",
       "hidden": true,
-      "generator": "Ninja",
+      "generator": "Ninja Multi-Config",
       "cacheVariables": {
         "CMAKE_EXPORT_COMPILE_COMMANDS": "ON"
       }
@@ -28,6 +28,12 @@
         "BUILD_SHARED_LIBS": "OFF",
         "CMAKE_EXE_LINKER_FLAGS": "-static -static-libgcc -static-libstdc++ -lucrt"
       }
+    },
+    {
+      "name": "ninja",
+      "inherits": "default",
+      "description": "Default Ninja Configuration",
+      "binaryDir": "${sourceDir}/build/default"
     },
     {
       "name": "vs",
@@ -52,6 +58,18 @@
       "name": "mingw-release",
       "configurePreset": "mingw",
       "description": "Build using MinGW (Release)",
+      "configuration": "Release"
+    },
+    {
+      "name": "ninja-debug",
+      "configurePreset": "ninja",
+      "description": "Build using Ninja (Debug)",
+      "configuration": "Debug"
+    },
+    {
+      "name": "ninja-release",
+      "configurePreset": "ninja",
+      "description": "Build using Ninja (Release)",
       "configuration": "Release"
     },
     {

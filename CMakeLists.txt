@@ -35,7 +35,10 @@ target_include_directories(kgg-dec
         src/tc_tea
 )
 
-target_link_libraries(kgg-dec PRIVATE shell32 ole32 libaes libmd5)
+target_link_libraries(kgg-dec PRIVATE libaes libmd5)
+if (WIN32)
+    target_link_libraries(kgg-dec PRIVATE shell32 ole32)
+endif ()
 if (WinSQLite3_Found)
     target_link_libraries(kgg-dec PRIVATE WinSQLite3)
     target_include_directories(kgg-dec PRIVATE ${WindowsKitInclude})

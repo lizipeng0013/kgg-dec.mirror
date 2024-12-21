@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 
 #if USE_WIN_CRYPTO
@@ -25,7 +26,7 @@ struct AES_ctx {
 #endif
 };
 
-bool AES_init_ctx_iv(AES_ctx*  ctx, const uint8_t* key, const uint8_t* iv);
+bool AES_init_ctx_iv(AES_ctx* ctx, const uint8_t* key, const uint8_t* iv);
 
 // buffer size MUST be mutile of AES_BLOCKLEN;
 // Suggest https://en.wikipedia.org/wiki/Padding_(cryptography)#PKCS7 for padding scheme
@@ -37,7 +38,9 @@ size_t AES_CBC_decrypt_buffer(AES_ctx* ctx, uint8_t* buf, size_t length);
 #if USE_WIN_CRYPTO
 bool AES_cleanup(AES_ctx* ctx);
 #else
-inline bool AES_cleanup(AES_ctx* ctx) {return true;}
+inline bool AES_cleanup(AES_ctx* ctx) {
+    return true;
+}
 #endif
 
 }  // namespace AES
