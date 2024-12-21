@@ -56,6 +56,22 @@ CMake 支持以下参数：
 
 - `USE_WIN_SQLITE3` - 使用 Windows 内置的 SQLite3 链接库（仅限 Windows + MSVC 编译环境）。
 - `USE_WIN_CRYPTO` - 使用 Windows 内置的加密/哈希实现，而非软件实现（仅限 Windows 目标）。
+- `USE_SYSTEM_SQLITE3` - 使用外部的 SQLite3 实现 (Debian: `libsqlite3-dev`)，找不到时会报错。
+- `USE_OpenSSL` - 使用 OpenSSL 的加密/哈希实现 (Debian: `libssl-dev`)，找不到时会报错。
+
+Ubuntu 下编译发布版，不使用外部库：
+
+```sh
+cmake -G "Ninja Multi-Config" -B build/linux-all -DUSE_SYSTEM_SQLITE3=0 -DUSE_OPENSSL=0
+cmake --build build/linux-all --config Release -j
+```
+
+Ubuntu 下编译发布版，链接到现有的库：
+
+```sh
+cmake -G "Ninja Multi-Config" -B build/linux-ext -DUSE_SYSTEM_SQLITE3=1 -DUSE_OPENSSL=1
+cmake --build build/linux-ext --config Release -j
+```
 
 ### 第三方软件
 
